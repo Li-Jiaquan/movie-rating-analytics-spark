@@ -1,0 +1,1413 @@
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>电影评分数据分析可视化看板</title>
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Spark Movie Dashboard</p>
+        <h1>基于 Spark 的电影评分数据分析可视化看板</h1>
+        <p class="hero-desc">
+          展示 Kafka 采集、Spark 清洗、RDD 分析与 Spark SQL 分析后的核心结果。
+        </p>
+      </div>
+      <div class="hero-meta">
+        <div class="meta-card">
+          <span>姓名</span>
+          <strong>李家全</strong>
+        </div>
+        <div class="meta-card">
+          <span>学号</span>
+          <strong>231177010077</strong>
+        </div>
+        <div class="meta-card">
+          <span>主题</span>
+          <strong>电影评分数据分析</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="summary-grid" id="summaryGrid"></section>
+
+    <section class="panel-grid">
+      <article class="panel">
+        <div class="panel-head">
+          <h2>热门电影 Top10</h2>
+          <p>按评分人数排序</p>
+        </div>
+        <div class="bar-chart" id="hotMovieChart"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <h2>高分电影 Top10</h2>
+          <p>按平均评分排序</p>
+        </div>
+        <div class="bar-chart" id="highScoreChart"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <h2>电影类型平均评分</h2>
+          <p>展示各类型影片口碑差异</p>
+        </div>
+        <div class="bar-chart compact" id="genreAvgChart"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <h2>评分分段统计</h2>
+          <p>不同分值区间的评分数量</p>
+        </div>
+        <div class="donut-shell">
+          <div class="donut" id="ratingBucketDonut"></div>
+          <div class="donut-legend" id="ratingBucketLegend"></div>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <h2>上映年份分布</h2>
+          <p>展示电影样本覆盖的年份范围</p>
+        </div>
+        <div class="line-chart" id="yearTrendChart"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <h2>评分时间趋势</h2>
+          <p>展示评分记录在时间维度上的变化</p>
+        </div>
+        <div class="line-chart" id="dailyTrendChart"></div>
+      </article>
+    </section>
+
+    <section class="table-panel">
+      <div class="panel-head">
+        <h2>各类型评分前 3 电影</h2>
+        <p>使用窗口函数得到的分组排名结果</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>类型</th>
+              <th>电影名称</th>
+              <th>平均评分</th>
+              <th>评分人数</th>
+              <th>排名</th>
+            </tr>
+          </thead>
+          <tbody id="genreTop3Table"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script id="dashboard-data" type="application/json">
+{
+    "summary":  {
+                    "studentName":  "Li Jiaquan",
+                    "studentId":  "231177010077",
+                    "movieCount":  250,
+                    "ratingCount":  120000,
+                    "topMovie":  "蝙蝠侠：黑暗骑士 (2008)",
+                    "topMovieRatingCount":  2485,
+                    "bestMovie":  "肖申克的救赎 (1994)",
+                    "bestMovieAvgRating":  4.77,
+                    "dominantGenre":  "剧情",
+                    "dominantGenreAvgRating":  4.46
+                },
+    "hotMovies":  [
+                      {
+                          "title":  "蝙蝠侠：黑暗骑士 (2008)",
+                          "ratingCount":  2485,
+                          "avgRating":  4.55
+                      },
+                      {
+                          "title":  "超能陆战队 (2014)",
+                          "ratingCount":  2480,
+                          "avgRating":  4.41
+                      },
+                      {
+                          "title":  "杀人回忆 (2003)",
+                          "ratingCount":  2425,
+                          "avgRating":  4.44
+                      },
+                      {
+                          "title":  "蝙蝠侠：黑暗骑士崛起 (2012)",
+                          "ratingCount":  2420,
+                          "avgRating":  4.41
+                      },
+                      {
+                          "title":  "怪兽电力公司 (2001)",
+                          "ratingCount":  2410,
+                          "avgRating":  4.38
+                      },
+                      {
+                          "title":  "东邪西毒 (1994)",
+                          "ratingCount":  2370,
+                          "avgRating":  4.34
+                      },
+                      {
+                          "title":  "勇敢的心 (1995)",
+                          "ratingCount":  2360,
+                          "avgRating":  4.44
+                      },
+                      {
+                          "title":  "喜宴 (1993)",
+                          "ratingCount":  2305,
+                          "avgRating":  4.51
+                      },
+                      {
+                          "title":  "未麻的部屋 (1997)",
+                          "ratingCount":  2300,
+                          "avgRating":  4.5
+                      },
+                      {
+                          "title":  "盗梦空间 (2010)",
+                          "ratingCount":  2084,
+                          "avgRating":  4.67
+                      }
+                  ],
+    "highScoreMovies":  [
+                            {
+                                "title":  "肖申克的救赎 (1994)",
+                                "avgRating":  4.77,
+                                "ratingCount":  1066
+                            },
+                            {
+                                "title":  "控方证人 (1957)",
+                                "avgRating":  4.72,
+                                "ratingCount":  1924
+                            },
+                            {
+                                "title":  "霸王别姬 (1993)",
+                                "avgRating":  4.7,
+                                "ratingCount":  1569
+                            },
+                            {
+                                "title":  "美丽人生 (1997)",
+                                "avgRating":  4.68,
+                                "ratingCount":  2020
+                            },
+                            {
+                                "title":  "辛德勒的名单 (1993)",
+                                "avgRating":  4.68,
+                                "ratingCount":  1497
+                            },
+                            {
+                                "title":  "楚门的世界 (1998)",
+                                "avgRating":  4.68,
+                                "ratingCount":  1032
+                            },
+                            {
+                                "title":  "盗梦空间 (2010)",
+                                "avgRating":  4.67,
+                                "ratingCount":  2084
+                            },
+                            {
+                                "title":  "阿甘正传 (1994)",
+                                "avgRating":  4.67,
+                                "ratingCount":  1046
+                            },
+                            {
+                                "title":  "高山下的花环 (1984)",
+                                "avgRating":  4.66,
+                                "ratingCount":  852
+                            },
+                            {
+                                "title":  "泰坦尼克号 (1997)",
+                                "avgRating":  4.65,
+                                "ratingCount":  1572
+                            }
+                        ],
+    "genreAvgRating":  [
+                           {
+                               "genre":  "剧情 战争",
+                               "avgRating":  4.66,
+                               "ratingCount":  426
+                           },
+                           {
+                               "genre":  "1978(中国大陆)",
+                               "avgRating":  4.63,
+                               "ratingCount":  466
+                           },
+                           {
+                               "genre":  "剧情 动画 奇幻 古装",
+                               "avgRating":  4.63,
+                               "ratingCount":  466
+                           },
+                           {
+                               "genre":  "中国大陆",
+                               "avgRating":  4.62,
+                               "ratingCount":  1344
+                           },
+                           {
+                               "genre":  "纪录片",
+                               "avgRating":  4.57,
+                               "ratingCount":  456
+                           },
+                           {
+                               "genre":  "动画 奇幻",
+                               "avgRating":  4.56,
+                               "ratingCount":  452
+                           },
+                           {
+                               "genre":  "历史",
+                               "avgRating":  4.54,
+                               "ratingCount":  4711
+                           },
+                           {
+                               "genre":  "战争",
+                               "avgRating":  4.5,
+                               "ratingCount":  6203
+                           },
+                           {
+                               "genre":  "音乐",
+                               "avgRating":  4.47,
+                               "ratingCount":  4442
+                           },
+                           {
+                               "genre":  "灾难",
+                               "avgRating":  4.47,
+                               "ratingCount":  1026
+                           },
+                           {
+                               "genre":  "剧情",
+                               "avgRating":  4.46,
+                               "ratingCount":  88333
+                           },
+                           {
+                               "genre":  "传记",
+                               "avgRating":  4.46,
+                               "ratingCount":  7248
+                           },
+                           {
+                               "genre":  "犯罪",
+                               "avgRating":  4.45,
+                               "ratingCount":  19650
+                           },
+                           {
+                               "genre":  "运动",
+                               "avgRating":  4.45,
+                               "ratingCount":  511
+                           },
+                           {
+                               "genre":  "冒险",
+                               "avgRating":  4.44,
+                               "ratingCount":  24249
+                           },
+                           {
+                               "genre":  "动画",
+                               "avgRating":  4.44,
+                               "ratingCount":  18256
+                           },
+                           {
+                               "genre":  "家庭",
+                               "avgRating":  4.44,
+                               "ratingCount":  8559
+                           },
+                           {
+                               "genre":  "西部",
+                               "avgRating":  4.44,
+                               "ratingCount":  991
+                           },
+                           {
+                               "genre":  "爱情",
+                               "avgRating":  4.43,
+                               "ratingCount":  26583
+                           },
+                           {
+                               "genre":  "喜剧",
+                               "avgRating":  4.43,
+                               "ratingCount":  25662
+                           },
+                           {
+                               "genre":  "奇幻",
+                               "avgRating":  4.43,
+                               "ratingCount":  20406
+                           },
+                           {
+                               "genre":  "动作",
+                               "avgRating":  4.42,
+                               "ratingCount":  14913
+                           },
+                           {
+                               "genre":  "科幻",
+                               "avgRating":  4.42,
+                               "ratingCount":  12098
+                           },
+                           {
+                               "genre":  "同性",
+                               "avgRating":  4.42,
+                               "ratingCount":  4322
+                           },
+                           {
+                               "genre":  "歌舞",
+                               "avgRating":  4.42,
+                               "ratingCount":  3390
+                           },
+                           {
+                               "genre":  "惊悚",
+                               "avgRating":  4.41,
+                               "ratingCount":  15857
+                           },
+                           {
+                               "genre":  "悬疑",
+                               "avgRating":  4.41,
+                               "ratingCount":  14864
+                           },
+                           {
+                               "genre":  "儿童",
+                               "avgRating":  4.41,
+                               "ratingCount":  1873
+                           },
+                           {
+                               "genre":  "恐怖",
+                               "avgRating":  4.41,
+                               "ratingCount":  927
+                           },
+                           {
+                               "genre":  "古装",
+                               "avgRating":  4.38,
+                               "ratingCount":  4368
+                           },
+                           {
+                               "genre":  "武侠",
+                               "avgRating":  4.34,
+                               "ratingCount":  1903
+                           },
+                           {
+                               "genre":  "情色",
+                               "avgRating":  4.34,
+                               "ratingCount":  1455
+                           }
+                       ],
+    "ratingBucket":  [
+                         {
+                             "bucket":  "2-3",
+                             "count":  11
+                         },
+                         {
+                             "bucket":  "3-4",
+                             "count":  7247
+                         },
+                         {
+                             "bucket":  "4-5",
+                             "count":  112742
+                         }
+                     ],
+    "yearTrend":  [
+                      {
+                          "year":  "1931",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1936",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1939",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1940",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1950",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1952",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1953",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1954",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1957",
+                          "count":  2
+                      },
+                      {
+                          "year":  "1960",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1961",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1965",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1966",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1968",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1972",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1974",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1975",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1979",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1982",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1983",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1984",
+                          "count":  3
+                      },
+                      {
+                          "year":  "1986",
+                          "count":  2
+                      },
+                      {
+                          "year":  "1987",
+                          "count":  4
+                      },
+                      {
+                          "year":  "1988",
+                          "count":  3
+                      },
+                      {
+                          "year":  "1989",
+                          "count":  2
+                      },
+                      {
+                          "year":  "1990",
+                          "count":  2
+                      },
+                      {
+                          "year":  "1991",
+                          "count":  6
+                      },
+                      {
+                          "year":  "1992",
+                          "count":  2
+                      },
+                      {
+                          "year":  "1993",
+                          "count":  7
+                      },
+                      {
+                          "year":  "1994",
+                          "count":  12
+                      },
+                      {
+                          "year":  "1995",
+                          "count":  8
+                      },
+                      {
+                          "year":  "1996",
+                          "count":  1
+                      },
+                      {
+                          "year":  "1997",
+                          "count":  8
+                      },
+                      {
+                          "year":  "1998",
+                          "count":  4
+                      },
+                      {
+                          "year":  "1999",
+                          "count":  6
+                      },
+                      {
+                          "year":  "2000",
+                          "count":  5
+                      },
+                      {
+                          "year":  "2001",
+                          "count":  9
+                      },
+                      {
+                          "year":  "2002",
+                          "count":  7
+                      },
+                      {
+                          "year":  "2003",
+                          "count":  10
+                      },
+                      {
+                          "year":  "2004",
+                          "count":  13
+                      },
+                      {
+                          "year":  "2005",
+                          "count":  4
+                      },
+                      {
+                          "year":  "2006",
+                          "count":  7
+                      },
+                      {
+                          "year":  "2007",
+                          "count":  4
+                      },
+                      {
+                          "year":  "2008",
+                          "count":  8
+                      },
+                      {
+                          "year":  "2009",
+                          "count":  8
+                      },
+                      {
+                          "year":  "2010",
+                          "count":  14
+                      },
+                      {
+                          "year":  "2011",
+                          "count":  7
+                      },
+                      {
+                          "year":  "2012",
+                          "count":  5
+                      },
+                      {
+                          "year":  "2013",
+                          "count":  12
+                      },
+                      {
+                          "year":  "2014",
+                          "count":  9
+                      },
+                      {
+                          "year":  "2015",
+                          "count":  8
+                      },
+                      {
+                          "year":  "2016",
+                          "count":  10
+                      },
+                      {
+                          "year":  "2017",
+                          "count":  6
+                      },
+                      {
+                          "year":  "2018",
+                          "count":  7
+                      },
+                      {
+                          "year":  "2019",
+                          "count":  2
+                      },
+                      {
+                          "year":  "2020",
+                          "count":  1
+                      },
+                      {
+                          "year":  "2021",
+                          "count":  1
+                      },
+                      {
+                          "year":  "2023",
+                          "count":  2
+                      }
+                  ],
+    "dailyRatingTrend":  [
+                             {
+                                 "date":  "2024-09",
+                                 "count":  2497
+                             },
+                             {
+                                 "date":  "2024-08",
+                                 "count":  2571
+                             },
+                             {
+                                 "date":  "2024-07",
+                                 "count":  2507
+                             },
+                             {
+                                 "date":  "2024-12",
+                                 "count":  2515
+                             },
+                             {
+                                 "date":  "2024-11",
+                                 "count":  2454
+                             },
+                             {
+                                 "date":  "2024-10",
+                                 "count":  2501
+                             },
+                             {
+                                 "date":  "2024-03",
+                                 "count":  2600
+                             },
+                             {
+                                 "date":  "2024-02",
+                                 "count":  2396
+                             },
+                             {
+                                 "date":  "2024-01",
+                                 "count":  2557
+                             },
+                             {
+                                 "date":  "2024-06",
+                                 "count":  2417
+                             },
+                             {
+                                 "date":  "2024-05",
+                                 "count":  2583
+                             },
+                             {
+                                 "date":  "2024-04",
+                                 "count":  2460
+                             },
+                             {
+                                 "date":  "2025-09",
+                                 "count":  2447
+                             },
+                             {
+                                 "date":  "2025-08",
+                                 "count":  2587
+                             },
+                             {
+                                 "date":  "2025-07",
+                                 "count":  2544
+                             },
+                             {
+                                 "date":  "2025-12",
+                                 "count":  2388
+                             },
+                             {
+                                 "date":  "2025-11",
+                                 "count":  2456
+                             },
+                             {
+                                 "date":  "2025-10",
+                                 "count":  2567
+                             },
+                             {
+                                 "date":  "2025-03",
+                                 "count":  2548
+                             },
+                             {
+                                 "date":  "2025-02",
+                                 "count":  2403
+                             },
+                             {
+                                 "date":  "2025-01",
+                                 "count":  2540
+                             },
+                             {
+                                 "date":  "2025-06",
+                                 "count":  2493
+                             },
+                             {
+                                 "date":  "2025-05",
+                                 "count":  2560
+                             },
+                             {
+                                 "date":  "2025-04",
+                                 "count":  2476
+                             },
+                             {
+                                 "date":  "2022-09",
+                                 "count":  2518
+                             },
+                             {
+                                 "date":  "2022-08",
+                                 "count":  2640
+                             },
+                             {
+                                 "date":  "2022-07",
+                                 "count":  2526
+                             },
+                             {
+                                 "date":  "2022-12",
+                                 "count":  2444
+                             },
+                             {
+                                 "date":  "2022-11",
+                                 "count":  2500
+                             },
+                             {
+                                 "date":  "2022-10",
+                                 "count":  2597
+                             },
+                             {
+                                 "date":  "2022-03",
+                                 "count":  2476
+                             },
+                             {
+                                 "date":  "2022-02",
+                                 "count":  2304
+                             },
+                             {
+                                 "date":  "2022-01",
+                                 "count":  2537
+                             },
+                             {
+                                 "date":  "2022-06",
+                                 "count":  2410
+                             },
+                             {
+                                 "date":  "2022-05",
+                                 "count":  2593
+                             },
+                             {
+                                 "date":  "2022-04",
+                                 "count":  2461
+                             },
+                             {
+                                 "date":  "2023-09",
+                                 "count":  2439
+                             },
+                             {
+                                 "date":  "2023-08",
+                                 "count":  2487
+                             },
+                             {
+                                 "date":  "2023-07",
+                                 "count":  2585
+                             },
+                             {
+                                 "date":  "2023-12",
+                                 "count":  2571
+                             },
+                             {
+                                 "date":  "2023-11",
+                                 "count":  2462
+                             },
+                             {
+                                 "date":  "2023-10",
+                                 "count":  2576
+                             },
+                             {
+                                 "date":  "2023-03",
+                                 "count":  2513
+                             },
+                             {
+                                 "date":  "2023-02",
+                                 "count":  2310
+                             },
+                             {
+                                 "date":  "2023-01",
+                                 "count":  2569
+                             },
+                             {
+                                 "date":  "2023-06",
+                                 "count":  2396
+                             },
+                             {
+                                 "date":  "2023-05",
+                                 "count":  2583
+                             },
+                             {
+                                 "date":  "2023-04",
+                                 "count":  2436
+                             }
+                         ],
+    "genreTop3":  [
+                      {
+                          "genre":  "1978(中国大陆)",
+                          "title":  "大闹天宫 (1961)",
+                          "avgRating":  4.63,
+                          "ratingCount":  466,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "中国大陆",
+                          "title":  "高山下的花环 (1984)",
+                          "avgRating":  4.66,
+                          "ratingCount":  426,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "中国大陆",
+                          "title":  "大闹天宫 (1961)",
+                          "avgRating":  4.63,
+                          "ratingCount":  466,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "中国大陆",
+                          "title":  "天书奇谭 (1983)",
+                          "avgRating":  4.56,
+                          "ratingCount":  452,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "传记",
+                          "title":  "末代皇帝 (1987)",
+                          "avgRating":  4.6,
+                          "ratingCount":  492,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "传记",
+                          "title":  "钢琴家 (2002)",
+                          "avgRating":  4.6,
+                          "ratingCount":  481,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "传记",
+                          "title":  "美丽心灵 (2001)",
+                          "avgRating":  4.54,
+                          "ratingCount":  486,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "儿童",
+                          "title":  "小鞋子 (1997)",
+                          "avgRating":  4.54,
+                          "ratingCount":  463,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "儿童",
+                          "title":  "你看起来好像很好吃 (2010)",
+                          "avgRating":  4.41,
+                          "ratingCount":  456,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "儿童",
+                          "title":  "怪兽电力公司 (2001)",
+                          "avgRating":  4.38,
+                          "ratingCount":  482,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "冒险",
+                          "title":  "盗梦空间 (2010)",
+                          "avgRating":  4.67,
+                          "ratingCount":  521,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "冒险",
+                          "title":  "星际穿越 (2014)",
+                          "avgRating":  4.65,
+                          "ratingCount":  519,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "冒险",
+                          "title":  "七武士 (1954)",
+                          "avgRating":  4.63,
+                          "ratingCount":  439,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "剧情",
+                          "title":  "肖申克的救赎 (1994)",
+                          "avgRating":  4.77,
+                          "ratingCount":  533,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "剧情",
+                          "title":  "控方证人 (1957)",
+                          "avgRating":  4.72,
+                          "ratingCount":  481,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "剧情",
+                          "title":  "霸王别姬 (1993)",
+                          "avgRating":  4.7,
+                          "ratingCount":  523,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "剧情 动画 奇幻 古装",
+                          "title":  "大闹天宫 (1961)",
+                          "avgRating":  4.63,
+                          "ratingCount":  466,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "剧情 战争",
+                          "title":  "高山下的花环 (1984)",
+                          "avgRating":  4.66,
+                          "ratingCount":  426,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "动作",
+                          "title":  "这个杀手不太冷 (1994)",
+                          "avgRating":  4.64,
+                          "ratingCount":  524,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "动作",
+                          "title":  "七武士 (1954)",
+                          "avgRating":  4.63,
+                          "ratingCount":  439,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "动作",
+                          "title":  "指环王3：王者无敌 (2003)",
+                          "avgRating":  4.61,
+                          "ratingCount":  488,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "动画",
+                          "title":  "千与千寻 (2001)",
+                          "avgRating":  4.63,
+                          "ratingCount":  524,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "动画",
+                          "title":  "机器人总动员 (2008)",
+                          "avgRating":  4.62,
+                          "ratingCount":  505,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "动画",
+                          "title":  "疯狂动物城 (2016)",
+                          "avgRating":  4.59,
+                          "ratingCount":  521,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "动画 奇幻",
+                          "title":  "天书奇谭 (1983)",
+                          "avgRating":  4.56,
+                          "ratingCount":  452,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "历史",
+                          "title":  "辛德勒的名单 (1993)",
+                          "avgRating":  4.68,
+                          "ratingCount":  499,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "历史",
+                          "title":  "茶馆 (1982)",
+                          "avgRating":  4.65,
+                          "ratingCount":  435,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "历史",
+                          "title":  "还有明天 (2023)",
+                          "avgRating":  4.61,
+                          "ratingCount":  455,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "古装",
+                          "title":  "大话西游之大圣娶亲 (1995)",
+                          "avgRating":  4.55,
+                          "ratingCount":  510,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "古装",
+                          "title":  "大话西游之月光宝盒 (1995)",
+                          "avgRating":  4.45,
+                          "ratingCount":  502,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "古装",
+                          "title":  "唐伯虎点秋香 (1993)",
+                          "avgRating":  4.39,
+                          "ratingCount":  498,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "同性",
+                          "title":  "霸王别姬 (1993)",
+                          "avgRating":  4.7,
+                          "ratingCount":  523,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "同性",
+                          "title":  "喜宴 (1993)",
+                          "avgRating":  4.51,
+                          "ratingCount":  461,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "同性",
+                          "title":  "春光乍泄 (1997)",
+                          "avgRating":  4.47,
+                          "ratingCount":  478,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "喜剧",
+                          "title":  "美丽人生 (1997)",
+                          "avgRating":  4.68,
+                          "ratingCount":  505,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "喜剧",
+                          "title":  "鬼子来了 (2000)",
+                          "avgRating":  4.61,
+                          "ratingCount":  478,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "喜剧",
+                          "title":  "还有明天 (2023)",
+                          "avgRating":  4.61,
+                          "ratingCount":  455,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "奇幻",
+                          "title":  "千与千寻 (2001)",
+                          "avgRating":  4.63,
+                          "ratingCount":  524,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "奇幻",
+                          "title":  "指环王3：王者无敌 (2003)",
+                          "avgRating":  4.61,
+                          "ratingCount":  488,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "奇幻",
+                          "title":  "龙猫 (1988)",
+                          "avgRating":  4.58,
+                          "ratingCount":  503,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "家庭",
+                          "title":  "海蒂和爷爷 (2015)",
+                          "avgRating":  4.62,
+                          "ratingCount":  483,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "家庭",
+                          "title":  "活着 (1994)",
+                          "avgRating":  4.59,
+                          "ratingCount":  490,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "家庭",
+                          "title":  "饮食男女 (1994)",
+                          "avgRating":  4.56,
+                          "ratingCount":  479,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "恐怖",
+                          "title":  "惊魂记 (1960)",
+                          "avgRating":  4.49,
+                          "ratingCount":  454,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "恐怖",
+                          "title":  "电锯惊魂 (2004)",
+                          "avgRating":  4.33,
+                          "ratingCount":  473,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "悬疑",
+                          "title":  "控方证人 (1957)",
+                          "avgRating":  4.72,
+                          "ratingCount":  481,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "悬疑",
+                          "title":  "盗梦空间 (2010)",
+                          "avgRating":  4.67,
+                          "ratingCount":  521,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "悬疑",
+                          "title":  "窃听风暴 (2006)",
+                          "avgRating":  4.57,
+                          "ratingCount":  474,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "情色",
+                          "title":  "西西里的美丽传说 (2000)",
+                          "avgRating":  4.41,
+                          "ratingCount":  494,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "情色",
+                          "title":  "色，戒 (2007)",
+                          "avgRating":  4.34,
+                          "ratingCount":  490,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "情色",
+                          "title":  "小姐 (2016)",
+                          "avgRating":  4.27,
+                          "ratingCount":  471,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "惊悚",
+                          "title":  "控方证人 (1957)",
+                          "avgRating":  4.72,
+                          "ratingCount":  481,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "惊悚",
+                          "title":  "无间道 (2002)",
+                          "avgRating":  4.61,
+                          "ratingCount":  507,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "惊悚",
+                          "title":  "蝙蝠侠：黑暗骑士 (2008)",
+                          "avgRating":  4.55,
+                          "ratingCount":  497,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "战争",
+                          "title":  "辛德勒的名单 (1993)",
+                          "avgRating":  4.68,
+                          "ratingCount":  499,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "战争",
+                          "title":  "美丽人生 (1997)",
+                          "avgRating":  4.68,
+                          "ratingCount":  505,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "战争",
+                          "title":  "乱世佳人 (1939)",
+                          "avgRating":  4.6,
+                          "ratingCount":  483,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "歌舞",
+                          "title":  "三傻大闹宝莱坞 (2009)",
+                          "avgRating":  4.55,
+                          "ratingCount":  517,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "歌舞",
+                          "title":  "音乐之声 (1965)",
+                          "avgRating":  4.54,
+                          "ratingCount":  477,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "歌舞",
+                          "title":  "雨中曲 (1952)",
+                          "avgRating":  4.52,
+                          "ratingCount":  444,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "武侠",
+                          "title":  "倩女幽魂 (1987)",
+                          "avgRating":  4.35,
+                          "ratingCount":  485,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "武侠",
+                          "title":  "新龙门客栈 (1992)",
+                          "avgRating":  4.34,
+                          "ratingCount":  466,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "武侠",
+                          "title":  "射雕英雄传之东成西就 (1993)",
+                          "avgRating":  4.34,
+                          "ratingCount":  478,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "灾难",
+                          "title":  "泰坦尼克号 (1997)",
+                          "avgRating":  4.65,
+                          "ratingCount":  524,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "灾难",
+                          "title":  "釜山行 (2016)",
+                          "avgRating":  4.28,
+                          "ratingCount":  502,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "爱情",
+                          "title":  "霸王别姬 (1993)",
+                          "avgRating":  4.7,
+                          "ratingCount":  523,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "爱情",
+                          "title":  "美丽人生 (1997)",
+                          "avgRating":  4.68,
+                          "ratingCount":  505,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "爱情",
+                          "title":  "阿甘正传 (1994)",
+                          "avgRating":  4.67,
+                          "ratingCount":  523,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "犯罪",
+                          "title":  "肖申克的救赎 (1994)",
+                          "avgRating":  4.77,
+                          "ratingCount":  533,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "犯罪",
+                          "title":  "控方证人 (1957)",
+                          "avgRating":  4.72,
+                          "ratingCount":  481,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "犯罪",
+                          "title":  "这个杀手不太冷 (1994)",
+                          "avgRating":  4.64,
+                          "ratingCount":  524,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "科幻",
+                          "title":  "楚门的世界 (1998)",
+                          "avgRating":  4.68,
+                          "ratingCount":  516,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "科幻",
+                          "title":  "盗梦空间 (2010)",
+                          "avgRating":  4.67,
+                          "ratingCount":  521,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "科幻",
+                          "title":  "星际穿越 (2014)",
+                          "avgRating":  4.65,
+                          "ratingCount":  519,
+                          "rankNo":  3
+                      },
+                      {
+                          "genre":  "纪录片",
+                          "title":  "海豚湾 (2009)",
+                          "avgRating":  4.57,
+                          "ratingCount":  456,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "西部",
+                          "title":  "让子弹飞 (2010)",
+                          "avgRating":  4.49,
+                          "ratingCount":  514,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "西部",
+                          "title":  "被解救的姜戈 (2012)",
+                          "avgRating":  4.38,
+                          "ratingCount":  477,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "运动",
+                          "title":  "摔跤吧！爸爸 (2016)",
+                          "avgRating":  4.45,
+                          "ratingCount":  511,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "音乐",
+                          "title":  "海上钢琴师 (1998)",
+                          "avgRating":  4.62,
+                          "ratingCount":  514,
+                          "rankNo":  1
+                      },
+                      {
+                          "genre":  "音乐",
+                          "title":  "放牛班的春天 (2004)",
+                          "avgRating":  4.61,
+                          "ratingCount":  505,
+                          "rankNo":  2
+                      },
+                      {
+                          "genre":  "音乐",
+                          "title":  "钢琴家 (2002)",
+                          "avgRating":  4.6,
+                          "ratingCount":  481,
+                          "rankNo":  3
+                      }
+                  ]
+}
+
+
+
+  </script>
+  <script src="./assets/app.js"></script>
+</body>
+</html>
+
+
+

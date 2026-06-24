@@ -1,0 +1,346 @@
+基于Spark的电影评分数据分析项目技术原理总结
+
+一、项目概述
+
+本项目以“电影评分数据分析”为主题，结合《基于Spark的大数据开发》课程要求，构建了一条覆盖真实站点采集、MySQL 存储、Kafka 实时采集、HDFS 分层存储、Spark 流批处理分析以及网页可视化展示的完整大数据处理链路。
+
+与早期仅使用 CSV 演示数据的版本相比，当前版本完成了两项重要升级：
+
+1. 采集源升级为真实评分网站数据
+   通过 Python 爬虫抓取真实电影站点的聚合评分信息，包括电影名称、年份、地区、类型、站点评分、评分人数、详情页链接和抓取时间。
+
+2. 数据源升级为 MySQL，规模达到 10w+
+   真实采集的数据先进入 MySQL，再由 KafkaProducerApp 从 MySQL 读取评分事件发送到 Kafka。当前链路实际落库规模为：
+   - 电影基础数据：250 条
+   - 真实站点聚合数据：250 条
+   - 评分事件数据：120000 条
+
+因此，当前项目的核心定位可以表述为：
+
+基于真实站点聚合数据和 MySQL 存储的 Spark 电影评分分析平台。
+
+
+二、总体架构原理
+
+当前项目整体架构如下：
+
+真实评分网站 -> Python 爬虫 -> MySQL -> Kafka -> Spark Structured Streaming -> HDFS ODS -> Spark 清洗 -> HDFS DWD -> Spark 分析 -> HDFS ADS -> 本地 Dashboard
+
+各层职责如下：
+
+1. 真实站点采集层
+   使用 Python 爬虫抓取电影真实聚合信息，为项目提供更贴近真实业务背景的数据来源。
+
+2. MySQL 业务存储层
+   MySQL 负责保存采集后的源数据和扩展后的评分事件数据，是当前项目唯一的源数据存储系统，不再以 CSV 作为主数据源。
+
+3. Kafka 实时采集层
+   KafkaProducerApp 从 MySQL 中读取评分事件数据，并写入 Kafka Topic `movie_ratings`，实现数据库到消息队列的事件化输送。
+
+4. Spark Streaming 落地层
+   KafkaCollectorApp 订阅 Kafka Topic，通过 Structured Streaming 将评分事件流式写入 HDFS ODS 层。
+
+5. Spark 批处理分析层
+   MainApp 从 HDFS ODS 读取电影和评分数据，完成数据清洗、RDD 分析、DataFrame / Spark SQL 分析，并写入 DWD、ADS。
+
+6. 前端可视化展示层
+   Dashboard 同步 ADS 结果，生成 `dashboard.json` 并在网页中展示核心统计指标、趋势图和分组排行结果。
+
+
+三、真实站点采集与 10w+ 数据构建原理
+
+1. 真实采集部分
+   项目通过爬虫抓取真实评分网站页面，采集的数据字段包括：
+   - title：电影名称
+   - year：上映年份
+   - region：地区
+   - genres：类型
+   - douban_rating：站点评分
+   - rating_count：站点评分人数
+   - detail_url：详情页地址
+   - fetched_at：抓取时间
+
+2. 为什么不能直接从站点得到 10w+ 明细评分
+   真实评分网站公开页面通常展示的是电影聚合评分，而不是完整的用户逐条评分明细。因此，直接依赖网页抓取，很难合法且稳定地获取 10 万级用户评分明细事件。
+
+3. 当前 10w+ 数据的构建方式
+   为满足课程新增要求“数据量达到 10w+ 且采集源存入 MySQL”，项目采用“真实站点采集 + 规则化扩增”的方法：
+   - 先爬取 250 部电影的真实聚合信息
+   - 再根据真实评分和评分人数，构造 120000 条评分事件
+   - 最终写入 MySQL 的 `rating_events` 表
+
+4. 这样设计的意义
+   这种方式兼顾了两点：
+   - 保证源数据来自真实网站，具备真实业务背景
+   - 保证下游 Kafka、Spark Streaming、Spark SQL 能够处理足够规模的事件数据
+
+在课程答辩中，可以准确表述为：
+“电影基础信息与聚合评分来自真实网站采集，10w+ 评分事件基于真实聚合评分规则化生成并存入 MySQL，用于完成流批一体的数据处理实验。”
+
+
+四、MySQL 存储设计原理
+
+根据当前项目改造结果，MySQL 主要承担以下三张核心表的存储：
+
+1. `site_movie_source`
+   保存从真实站点采集的原始聚合数据，字段尽量保持接近采集源结构。
+
+2. `movies`
+   保存进入 Spark 主链路前的标准化电影基础信息，主要字段包括：
+   - movieId
+   - title
+   - genres
+
+3. `rating_events`
+   保存用于 Kafka 发送和 Spark 流处理的评分事件明细，主要字段包括：
+   - userId
+   - movieId
+   - rating
+   - timestamp
+
+MySQL 的价值主要体现在：
+
+1. 满足课程新增要求“采集源不能使用 CSV 存放”
+2. 让数据采集、事件生成和主链路解耦
+3. 为后续扩展 JDBC 读取、SQL 校验、增量导入提供基础
+
+
+五、Kafka 实时采集原理
+
+当前项目中的 Kafka 不再直接读取本地 CSV，而是读取 MySQL。
+
+1. 生产端原理
+   KafkaProducerApp 通过 JDBC 连接 MySQL，读取 `rating_events` 表中的评分事件记录，再逐条封装为 JSON 消息发送到 Kafka Topic `movie_ratings`。
+
+2. 消息结构
+   评分事件的核心字段为：
+   - userId
+   - movieId
+   - rating
+   - timestamp
+
+3. 使用 Kafka 的意义
+   Kafka 将数据库中的评分记录转换为可流式消费的事件流，体现了真实业务中“业务库 -> 消息队列 -> 实时计算”的典型链路。
+
+
+六、HDFS 分层设计原理
+
+项目沿用 ODS、DWD、ADS 三层设计，体现数据仓库分层思想。
+
+1. ODS 层
+   保存原始落地数据。
+   当前主要目录包括：
+   - `/movie/ods/movies`
+   - `/movie/ods/ratings_stream`
+
+2. DWD 层
+   保存经过清洗后的明细数据。
+   当前主要目录包括：
+   - `/movie/dwd/movies_clean`
+   - `/movie/dwd/ratings_clean`
+
+3. ADS 层
+   保存面向展示和应用分析的统计结果。
+   当前主要目录包括：
+   - `/movie/ads/rdd_movie_count`
+   - `/movie/ads/rdd_rating_count`
+   - `/movie/ads/sql_hot_movie_top10`
+   - `/movie/ads/sql_high_score_movie_top10`
+   - `/movie/ads/sql_genre_avg_rating`
+   - `/movie/ads/sql_genre_top3`
+   - `/movie/ads/sql_year_trend`
+   - `/movie/ads/sql_daily_rating_trend`
+
+分层的优点是：
+
+1. 原始数据、中间数据、展示数据职责明确
+2. 便于调试与重复运行
+3. 有利于课程报告和答辩时清晰说明数据流
+
+
+七、Spark Structured Streaming 原理
+
+KafkaCollectorApp 使用 Spark Structured Streaming 完成 Kafka 到 HDFS 的流式落地。
+
+其核心原理如下：
+
+1. 使用 `readStream.format("kafka")` 订阅 `movie_ratings`
+2. 将 Kafka 中的 JSON 字符串解析为结构化列
+3. 按微批模式写入 HDFS ODS
+4. 使用 checkpoint 目录记录消费进度，保证流式任务可恢复
+
+当前链路中，KafkaCollectorApp 已成功完成大批量事件消费，ODS 落地评分事件总量为 120004 行，其中 4 行是 4 个 CSV 分片自带表头，因此实际评分事件数仍为 120000。
+
+
+八、数据清洗原理
+
+数据清洗由 DataCleanJob 完成，核心目的是将 ODS 原始数据转换为高质量的 DWD 明细数据。
+
+主要清洗逻辑包括：
+
+1. 过滤空值
+   去除关键字段缺失的电影或评分记录。
+
+2. 去重
+   对重复记录进行去重，避免统计结果被重复放大。
+
+3. 类型转换
+   将评分、时间戳等字段转为 Spark 可直接计算的类型。
+
+4. 评分合法性校验
+   过滤不在合理范围内的评分值。
+
+5. 年份提取
+   从电影标题中解析上映年份，用于年份分布分析。
+
+6. 类型标准化
+   将类型字段规范为可拆分形式，保证后续按类型统计准确。
+
+
+九、RDD 分析原理
+
+RDD 分析主要用于体现 Spark Core 基础编程能力，覆盖课程要求中的经典算子。
+
+本项目中的 RddAnalysisJob 主要完成：
+
+1. 电影总数统计
+2. 评分总数统计
+3. 评分次数 Top10
+4. 评分分段统计
+
+涉及的典型操作包括：
+
+1. `map`
+2. `filter`
+3. `reduceByKey`
+4. `sortBy`
+5. `count`
+
+在当前 10w+ 数据规模下，RDD 分析结果已经能够体现出较明显的分布规律，例如总评分数、评分分桶和热门电影排行。
+
+
+十、DataFrame 与 Spark SQL 分析原理
+
+相比 RDD，Spark SQL 更适合做结构化分析和复杂聚合。
+
+SqlAnalysisJob 当前完成了以下分析：
+
+1. 各电影平均评分
+2. 热门电影 Top10
+3. 高分电影 Top10
+4. 各类型平均评分
+5. 年份分布趋势
+6. 评分时间趋势
+7. 各类型评分前 3 电影
+
+其中窗口函数是项目的重点知识点之一：
+
+1. 通过 `row_number()` 按类型分区
+2. 在每个类型内部按平均评分排序
+3. 取每个类型 Top3 电影
+
+这很好地体现了课程中“窗口函数 + 结构化分析”的要求。
+
+
+十一、网页可视化展示原理
+
+项目最终通过 Dashboard 展示分析结果，当前展示方式为“同步 ADS CSV -> 生成 dashboard.json -> 前端渲染”。
+
+主要组成如下：
+
+1. `sync-dashboard-data.ps1`
+   从虚拟机 HDFS 的 ADS 目录同步结果到本地 `dashboard/data/raw`
+
+2. `generate-dashboard-json.ps1`
+   将多个 ADS CSV 汇总成前端可直接使用的 `dashboard.json`
+
+3. `index.html`
+   页面骨架和兜底数据入口
+
+4. `app.js`
+   负责读取 `dashboard.json` 并绘制卡片、柱状图、趋势图和表格
+
+5. `start-dashboard-server.js`
+   提供本地静态服务，避免浏览器直接打开 HTML 时的跨域或 fetch 失败问题
+
+当前本地看板已同步到最新数据，关键摘要包括：
+
+1. 电影总数：250
+2. 评分总数：120000
+3. 最热门电影：蝙蝠侠：黑暗骑士 (2008)
+4. 最高均分电影：控方证人 (1957)
+
+
+十二、运行过程中的关键技术问题
+
+1. Scala 版本兼容问题
+   虚拟机中的 Spark 3.5.8 绑定 Scala 2.12，因此项目最终统一到 Scala 2.12 编译，避免运行时报类签名不兼容错误。
+
+2. Kafka Collector 缺少运行依赖
+   Structured Streaming 读取 Kafka 时，必须显式携带 `spark-sql-kafka-0-10_2.12` 依赖，否则会报“Failed to find data source: kafka”。
+
+3. 单节点 YARN 资源限制
+   当 KafkaCollectorApp 运行时会占用单节点 YARN 的 AM 资源，导致 MainApp 长时间处于 `ACCEPTED`。解决办法是先完成 ODS 落地，再停止 Collector，释放资源后执行批处理。
+
+4. Kafka Broker 启动失败
+   由于 ZooKeeper 中残留旧的 broker 节点，Kafka 启动时出现 `NodeExists` 异常。通过清理旧的 `/brokers/ids/1` 节点后恢复正常。
+
+5. Windows PowerShell 编码问题
+   本地同步 Dashboard 数据时，最初通过 `ssh` 直接重定向导致中文乱码。最终改为“虚拟机临时导出 + scp 拉回”的方案，保证 UTF-8 内容完整保留。
+
+
+十三、课程知识点对应关系
+
+本项目与课程大纲的对应关系如下：
+
+1. SparkSession
+   作为 Spark 程序统一入口
+
+2. RDD
+   用于电影总数、评分总数、TopN、评分分桶统计
+
+3. DataFrame / Dataset
+   用于结构化数据清洗和聚合分析
+
+4. Spark SQL
+   用于热门电影、高分电影、类型分析、年份趋势分析
+
+5. 窗口函数
+   用于各类型前 3 电影排行
+
+6. Kafka
+   用于从 MySQL 到流处理链路的评分事件采集
+
+7. HDFS
+   用于 ODS、DWD、ADS 分层存储
+
+8. YARN
+   用于 Spark 作业调度与资源管理
+
+9. 数据导入导出
+   用于 MySQL 读取、HDFS 写出和 Dashboard 数据同步
+
+10. WatermarkUtil
+   用于输出“学号 + 姓名 + 时间”的课程防伪水印
+
+
+十四、项目总结
+
+本项目当前版本已经从单纯的课程演示样例，升级为一套更接近真实业务场景的电影评分数据分析系统，主要特点如下：
+
+1. 数据来源更真实
+   电影基础信息和聚合评分来自真实评分网站采集。
+
+2. 存储方式更规范
+   源数据进入 MySQL，不再以 CSV 作为主数据源，满足课程新增要求。
+
+3. 数据规模更大
+   当前评分事件规模达到 120000 条，能够支撑 10w+ 级别的流批分析实验。
+
+4. 技术链路更完整
+   覆盖爬虫、MySQL、Kafka、HDFS、Spark Streaming、RDD、Spark SQL、YARN 和前端展示。
+
+5. 展示效果更直观
+   最终结果不仅保存在 HDFS ADS 层，还同步为本地 Dashboard，可用于课程答辩和项目演示。
+
+综上，本项目已经较完整地满足了课程大作业对“数据收集、数据清洗、数据分析、数据导入导出、可视化展示”的要求，并通过“真实站点 + MySQL + 10w+ + Spark”的方案显著提升了项目的业务真实性和工程完整性。
